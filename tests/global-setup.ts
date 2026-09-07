@@ -19,7 +19,7 @@ export default function setup() {
         `Got: ${url ?? "<unset>"}. See vitest.config.ts.`
     );
   }
-  const env = { ...process.env, DATABASE_URL: url };
+  const env = { ...process.env, DATABASE_URL: url, DIRECT_URL: url };
   execSync(`npx prisma db execute --url "${url}" --stdin`, {
     input: "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;",
     stdio: ["pipe", "inherit", "inherit"],
