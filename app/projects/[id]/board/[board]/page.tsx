@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
 import Board from "@/components/Board";
 import { boardLabel, isBoardSlug } from "@/lib/boards";
+import { computeExcerpt } from "@/lib/html";
 
 // Render on every request: the board is also written out-of-band by
 // scripts/board.ts (direct DB), which never triggers revalidatePath, so a
@@ -73,7 +74,7 @@ export default async function BoardPage({
             tickets: c.tickets.map((t) => ({
               id: t.id,
               title: t.title,
-              description: t.description,
+              excerpt: computeExcerpt(t.description),
               order: t.order,
               number: t.number,
               columnId: t.columnId,

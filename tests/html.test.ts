@@ -5,7 +5,7 @@
 // security-critical allowlist is actually exercised; the default node env for
 // the DB-backed suites is unaffected (per-file pragma).
 import { describe, it, expect } from "vitest";
-import { sanitizeHtml, stripHtml, stripDangerousHtml, toInitialHtml } from "@/lib/html";
+import { sanitizeHtml, stripHtml, stripDangerousHtml, toInitialHtml, computeExcerpt } from "@/lib/html";
 
 describe("sanitizeHtml — allowlist", () => {
   it("keeps the base formatting tags", () => {
@@ -102,6 +102,49 @@ describe("stripHtml — card teasers with table markup", () => {
     expect(
       stripHtml("<table><tbody><tr><th>Name</th><td>Ada</td></tr></tbody></table>")
     ).toBe("Name Ada");
+  });
+});
+
+describe("computeExcerpt — VSK-42 board card preview", () => {
+  it("returns null for null input", () => {
+    expect(computeExcerpt(null)).toBeNull();
+  });
+
+  it("returns null for empty string", () => {
+    expect(computeExcerpt("")).toBeNull();
+  });
+
+  it("returns null for whitespace-only HTML", () => {
+    expect(computeExcerpt("<p>   </p>")).toBeNull();
+  });
+
+  it("returns plain text stripped of HTML for short descriptions", () => {
+    expect(computeExcerpt("<p>Hello world</p>")).toBe("Hello world");
+  });
+
+  it("truncates at 100 chars with ellipsis for long descriptions", () => {
+    const longHtml = "<p>" + "a".repeat(200) + "</p>";
+    const result = computeExcerpt(longHtml)!;
+    expect(result.length).toBe(101); // 100 chars + 1 ellipsis char
+    expect(result.endsWith("…")).toBe(true);
+    expect(result.startsWith("a".repeat(100))).toBe(true);
+  });
+
+  it("does not add ellipsis for exactly 100-char descriptions", () => {
+    const html = "<p>" + "b".repeat(100) + "</p>";
+    const result = computeExcerpt(html)!;
+    expect(result).toBe("b".repeat(100));
+    expect(result.endsWith("…")).toBe(false);
+  });
+
+  it("strips HTML entities before measuring length", () => {
+    // &amp; decodes to a single char "&"
+    expect(computeExcerpt("<p>&amp;</p>")).toBe("&");
+  });
+
+  it("collapses whitespace from complex HTML", () => {
+    const html = "<h2>Title</h2><p>Body text</p><ul><li>item</li></ul>";
+    expect(computeExcerpt(html)).toBe("Title Body text item");
   });
 });
 

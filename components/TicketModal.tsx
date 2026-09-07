@@ -1,11 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import type { Ticket, Label, SequenceColumn } from "./Board";
 import { RichTextEditor, sanitizeHtml, stripHtml } from "./RichText";
 import { useDialogs } from "./Dialogs";
 import { LIMITS } from "@/lib/limits";
 import { trapTab } from "./focusTrap";
+
+/** The shape the modal passes back on save — includes description so the board
+ *  can compute an excerpt. This is intentionally NOT the board Ticket type
+ *  (which has excerpt, not description). */
+type SavedTicket = {
+  id: string;
+  title: string;
+  description: string | null;
+  order?: number;
+  number?: number;
+  columnId: string;
+  labels: Label[];
+};
 
 const PALETTE = [
   "#6b7280", "#ef4444", "#f59e0b", "#10b981",
@@ -90,10 +103,16 @@ export default function TicketModal({
   projectKey: string;
   sequence: SequenceColumn[];
   onClose: () => void;
-  onSaved: (t: Ticket, newColumnId?: string) => void;
+  onSaved: (t: SavedTicket, newColumnId?: string) => void;
 }) {
   const [title, setTitle] = useState(ticket.title);
-  const [description, setDescription] = useState(ticket.description ?? "");
+  const [description, setDescription] = useState("");
+  const [descLoading, setDescLoading] = useState(true);
+  const [descError, setDescError] = useState(false);
+  /** Whether the description was ever successfully loaded. When false and the
+   *  user saves, we omit description from the PATCH body so the existing DB
+   *  value is preserved (the endpoint only updates description when present). */
+  const [descLoaded, setDescLoaded] = useState(false);
   const [selectedColumnId, setSelectedColumnId] = useState(ticket.columnId);
   const [labels, setLabels] = useState<Label[]>(ticket.labels);
   const [allLabels, setAllLabels] = useState<Label[]>([]);
@@ -103,6 +122,27 @@ export default function TicketModal({
   const titleRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const dialogs = useDialogs();
+
+  // Fetch the full ticket (including description) on mount.
+  const fetchDescription = useCallback(async () => {
+    setDescLoading(true);
+    setDescError(false);
+    try {
+      const res = await fetch(`/api/tickets/${ticket.id}`);
+      if (!res.ok) throw new Error("fetch failed");
+      const data = await res.json();
+      setDescription(data.description ?? "");
+      setDescLoaded(true);
+    } catch {
+      setDescError(true);
+    } finally {
+      setDescLoading(false);
+    }
+  }, [ticket.id]);
+
+  useEffect(() => {
+    fetchDescription();
+  }, [fetchDescription]);
 
   // Load the project's existing labels for the picker.
   useEffect(() => {
@@ -161,14 +201,18 @@ export default function TicketModal({
           finalLabels = [...finalLabels, created];
         }
       }
-      // Sanitize the editor HTML; collapse an effectively-empty body to "".
-      const cleanHtml = sanitizeHtml(description);
-      const descOut = stripHtml(cleanHtml) ? cleanHtml : "";
       const patchBody: Record<string, unknown> = {
         title: title.trim() || ticket.title,
-        description: descOut,
         labelIds: finalLabels.map((l) => l.id),
       };
+      // Only include description if it was successfully loaded. When the fetch
+      // failed, omitting the field preserves the existing DB value (the PATCH
+      // endpoint only updates description when typeof body.description === "string").
+      if (descLoaded) {
+        const cleanHtml = sanitizeHtml(description);
+        const descOut = stripHtml(cleanHtml) ? cleanHtml : "";
+        patchBody.description = descOut;
+      }
       if (selectedColumnId !== ticket.columnId) {
         patchBody.columnId = selectedColumnId;
       }
@@ -190,9 +234,9 @@ export default function TicketModal({
       const newColumnId = selectedColumnId !== ticket.columnId ? selectedColumnId : undefined;
       onSaved(
         {
-          ...ticket,
+          id: ticket.id,
           title: updated.title,
-          description: updated.description,
+          description: updated.description ?? null,
           columnId: updated.columnId ?? ticket.columnId,
           labels: updated.labels ?? finalLabels,
         },
@@ -247,7 +291,22 @@ export default function TicketModal({
         />
 
         <label className="modal-label">Description</label>
-        <RichTextEditor initialValue={ticket.description ?? ""} onChange={setDescription} />
+        {descLoading ? (
+          <div className="desc-skeleton" aria-busy="true" aria-label="Loading description">
+            <div className="desc-skeleton-line" style={{ width: "90%" }} />
+            <div className="desc-skeleton-line" style={{ width: "70%" }} />
+            <div className="desc-skeleton-line" style={{ width: "80%" }} />
+          </div>
+        ) : descError ? (
+          <div className="desc-error" role="alert">
+            <span>Could not load description.</span>
+            <button className="btn btn-sm" onClick={fetchDescription}>
+              Retry
+            </button>
+          </div>
+        ) : (
+          <RichTextEditor initialValue={description} onChange={setDescription} />
+        )}
 
         <label className="modal-label">Labels</label>
         <div className="modal-chips">
