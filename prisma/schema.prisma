@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Project {
@@ -60,5 +61,5 @@ model Ticket {
   createdAt   DateTime @default(now())
 
   @@unique([projectId, number])
-  @@index([columnId])
+  @@index([columnId, order])
 }

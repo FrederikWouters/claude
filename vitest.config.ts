@@ -16,6 +16,10 @@ const DATABASE_URL =
 // workers read `test.env`. Set both so the same URL is used end to end.
 process.env.DATABASE_URL = DATABASE_URL;
 
+// The schema's directUrl = env("DIRECT_URL") must also resolve in test runs.
+// Point it at the same throwaway test DB — no pooler distinction locally.
+process.env.DIRECT_URL = DATABASE_URL;
+
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./", import.meta.url)) },
