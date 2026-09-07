@@ -58,6 +58,18 @@ export function escapeHtml(s: string): string {
     .replace(/>/g, "&gt;");
 }
 
+// Compute a short plain-text excerpt from HTML description for card previews.
+// Shared between the server page (initial render) and Board.tsx (after save).
+const EXCERPT_LENGTH = 100;
+export function computeExcerpt(description: string | null): string | null {
+  if (!description) return null;
+  const plain = stripHtml(description);
+  if (!plain) return null;
+  return plain.length > EXCERPT_LENGTH
+    ? plain.slice(0, EXCERPT_LENGTH) + "…"
+    : plain;
+}
+
 // Existing descriptions are plain text; render their newlines rather than
 // collapsing them when they first open in the HTML editor.
 export function toInitialHtml(value: string): string {

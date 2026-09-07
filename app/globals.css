@@ -1114,3 +1114,44 @@ body.board-dragging {
   height: 0;
   pointer-events: none;
 }
+
+/* Description loading skeleton (VSK-42) — shown while the modal fetches the
+   full ticket description on open. Pulse animation avoids layout shift and
+   signals that content is loading. */
+.desc-skeleton {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+}
+.desc-skeleton-line {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--border);
+  animation: desc-pulse 1.2s ease-in-out infinite;
+}
+@keyframes desc-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+/* Inline error when the description fetch fails (VSK-42). */
+.desc-error {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+.btn-sm {
+  font-size: 12px;
+  padding: 4px 10px;
+}

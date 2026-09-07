@@ -10,7 +10,7 @@ import { BOARDS, CANCELLED_COLUMN } from "@/lib/boards";
 // interactive-only and never rendered on the server (it opens on click).
 const TicketModal = dynamic(() => import("./TicketModal"), { ssr: false });
 import { useDialogs } from "./Dialogs";
-import { stripHtml } from "@/lib/html";
+import { computeExcerpt } from "@/lib/html";
 import { LIMITS } from "@/lib/limits";
 import { computeDropBeforeId, moveWithinColumn, autoScrollDir } from "@/lib/dragOrder";
 
@@ -23,7 +23,7 @@ export type Label = {
 export type Ticket = {
   id: string;
   title: string;
-  description: string | null;
+  excerpt: string | null;
   order: number;
   number: number;
   columnId: string;
@@ -72,8 +72,8 @@ function TicketCardBody({
         {projectKey}-{ticket.number}
       </div>
       <div className="ticket-title">{ticket.title}</div>
-      {ticket.description && (
-        <div className="ticket-desc">{stripHtml(ticket.description)}</div>
+      {ticket.excerpt && (
+        <div className="ticket-desc">{ticket.excerpt}</div>
       )}
       {ticket.labels.length > 0 && (
         <div className="ticket-labels">
@@ -141,7 +141,9 @@ export default function Board({
     if (!title?.trim()) return;
     const col = columns.find((c) => c.id === columnId);
     const order = col ? col.tickets.length : 0;
-    let created: Ticket | null = null;
+    // The API returns a Prisma-shaped ticket (with description, no excerpt).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let created: any = null;
     try {
       const res = await fetch("/api/tickets", {
         method: "POST",
@@ -159,8 +161,18 @@ export default function Board({
       });
       return;
     }
-    // The create endpoint doesn't return labels; a new ticket has none.
-    const ticket: Ticket = { ...created, labels: created.labels ?? [] };
+    // The create endpoint returns a Prisma Ticket (with description, no labels).
+    // Map to the board type: set excerpt to null (new tickets have no content),
+    // drop description so it never enters board state.
+    const ticket: Ticket = {
+      id: created.id,
+      title: created.title,
+      excerpt: null,
+      order: created.order,
+      number: created.number,
+      columnId: created.columnId,
+      labels: [],
+    };
     setColumns((prev) =>
       prev.map((c) => (c.id === columnId ? { ...c, tickets: [...c.tickets, ticket] } : c))
     );
@@ -793,7 +805,20 @@ export default function Board({
             projectKey={projectKey}
             sequence={sequence}
             onClose={() => setModalTicketId(null)}
-            onSaved={updateTicket}
+            onSaved={(updated, newColumnId) => {
+              // Compute excerpt from description returned by the modal, then
+              // discard description so it never enters board state.
+              const boardTicket: Ticket = {
+                id: updated.id,
+                title: updated.title,
+                excerpt: computeExcerpt(updated.description),
+                order: updated.order ?? t.order,
+                number: updated.number ?? t.number,
+                columnId: updated.columnId ?? t.columnId,
+                labels: updated.labels ?? t.labels,
+              };
+              updateTicket(boardTicket, newColumnId);
+            }}
           />
         );
       })()}
