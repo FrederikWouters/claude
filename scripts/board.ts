@@ -249,6 +249,42 @@ async function cmdShow(positional: string[]) {
   console.log(t.description ?? "(no description)");
 }
 
+async function cmdLabelCreate(flags: Record<string, string>) {
+  if (!flags.project) die("error: label-create needs --project KEY");
+  if (!flags.name) die("error: label-create needs --name");
+  const proj = await findProject(flags.project);
+  const color = flags.color ?? "#6b7280";
+  const label = await prisma.label.upsert({
+    where: { projectId_name: { projectId: proj.id, name: flags.name } },
+    update: { color },
+    create: { name: flags.name, color, projectId: proj.id },
+  });
+  console.log(`label '${label.name}' (${label.color}) ready on ${proj.key}`);
+}
+
+async function cmdLabelApply(positional: string[], flags: Record<string, string>) {
+  if (!flags.label) die("error: label-apply needs --label NAME");
+  if (positional.length === 0) die("error: label-apply needs ticket refs, e.g. GAN-34 GAN-35");
+  for (const ref of positional) {
+    const m = /^([A-Za-z]+)-(\d+)$/.exec(ref.trim());
+    if (!m) die(`error: ticket ref must be KEY-NUMBER, got '${ref}'`);
+    const proj = await findProject(m[1]);
+    const ticket = await prisma.ticket.findFirst({
+      where: { projectId: proj.id, number: Number(m[2]) },
+    });
+    if (!ticket) die(`error: no ticket ${proj.key}-${m[2]}`);
+    const label = await prisma.label.findFirst({
+      where: { projectId: proj.id, name: { equals: flags.label, mode: "insensitive" } },
+    });
+    if (!label) die(`error: no label '${flags.label}' on project ${proj.key}`);
+    await prisma.ticket.update({
+      where: { id: ticket.id },
+      data: { labels: { connect: { id: label.id } } },
+    });
+    console.log(`applied '${label.name}' to ${proj.key}-${m[2]}`);
+  }
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { flags, positional } = parseArgs(rest);
@@ -256,13 +292,17 @@ async function main() {
   else if (cmd === "edit") await cmdEdit(positional, flags);
   else if (cmd === "list") await cmdList(flags);
   else if (cmd === "show") await cmdShow(positional);
+  else if (cmd === "label-create") await cmdLabelCreate(flags);
+  else if (cmd === "label-apply") await cmdLabelApply(positional, flags);
   else
     die(
-      "usage: npx tsx scripts/board.ts {create|edit|list|show} ...\n" +
+      "usage: npx tsx scripts/board.ts {create|edit|list|show|label-create|label-apply} ...\n" +
         "  create --project VSK --title '...' [--description '...'] [--column Open]\n" +
         "  edit VSK-12 [--title '...'] [--description '...'] [--column Developing]\n" +
         "  list [--project VSK]\n" +
-        "  show VSK-12",
+        "  show VSK-12\n" +
+        "  label-create --project GAN --name KidLock [--color '#3b82f6']\n" +
+        "  label-apply GAN-34 GAN-35 --label KidLock",
     );
 }
 
